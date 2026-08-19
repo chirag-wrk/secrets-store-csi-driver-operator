@@ -56,13 +56,15 @@ func RunOperator(ctx context.Context, controllerConfig *controllercmd.Controller
 		return err
 	}
 
+	shouldCreateStaticResources, shouldDeleteStaticResources := staticResourceConditionFuncs(operatorClient)
+
 	csiControllerSet := csicontrollerset.NewCSIControllerSet(
 		operatorClient,
 		controllerConfig.EventRecorder,
 	).WithLogLevelController().WithManagementStateController(
 		operandName,
 		true, // Set this operator as removable
-	).WithStaticResourcesController(
+	).WithConditionalStaticResourcesController(
 		"SecretsStoreStaticResourcesController",
 		kubeClient,
 		dynamicClient,
@@ -77,6 +79,8 @@ func RunOperator(ctx context.Context, controllerConfig *controllercmd.Controller
 			"rbac/secretproviderclasses_role.yaml",
 			"rbac/secretproviderclasses_binding.yaml",
 		},
+		shouldCreateStaticResources,
+		shouldDeleteStaticResources,
 	).WithCSIConfigObserverController(
 		"SecretsStoreDriverCSIConfigObserverController",
 		configInformers,
