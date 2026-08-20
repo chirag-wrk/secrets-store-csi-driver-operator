@@ -27,6 +27,7 @@ import (
 	"k8s.io/klog/v2"
 
 	operatorv1alpha1 "github.com/openshift/api/operator/v1alpha1"
+	configv1 "github.com/openshift/api/config/v1"
 
 	"github.com/openshift/library-go/pkg/config/configdefaults"
 	"github.com/openshift/library-go/pkg/controller/fileobserver"
@@ -62,6 +63,9 @@ type ControllerCommandConfig struct {
 	// need request-header (front-proxy) authentication from the aggregation layer.
 	// Bearer-token authentication via TokenReview is preserved.
 	SkipInClusterAuthenticationLookup bool
+
+	// HTTPServingInfoMutators are applied to ServingInfo before starting the HTTPS server.
+	HTTPServingInfoMutators []func(*configv1.ServingInfo) error
 
 	// LeaseDuration is the duration that non-leader candidates will
 	// wait to force acquire leadership. This is measured against time of
@@ -119,6 +123,13 @@ func (c *ControllerCommandConfig) WithTopologyDetector(topologyDetector Topology
 
 func (c *ControllerCommandConfig) WithEventRecorderOptions(eventRecorderOptions record.CorrelatorOptions) *ControllerCommandConfig {
 	c.eventRecorderOptions = eventRecorderOptions
+	return c
+}
+
+// WithHTTPServingInfoMutators registers functions that mutate ServingInfo before the
+// metrics/healthz HTTPS server is started.
+func (c *ControllerCommandConfig) WithHTTPServingInfoMutators(fns ...func(*configv1.ServingInfo) error) *ControllerCommandConfig {
+	c.HTTPServingInfoMutators = append(c.HTTPServingInfoMutators, fns...)
 	return c
 }
 
@@ -342,6 +353,12 @@ func (c *ControllerCommandConfig) StartController(ctx context.Context) error {
 		WithEventRecorderOptions(c.eventRecorderOptions).
 		WithRestartOnChange(exitOnChangeReactorCh, startingFileContent, observedFiles...).
 		WithComponentOwnerReference(c.ComponentOwnerReference)
+
+	for _, mutator := range c.HTTPServingInfoMutators {
+		if err := mutator(&config.ServingInfo); err != nil {
+			return err
+		}
+	}
 
 	if !c.DisableServing {
 		builder = builder.WithServer(config.ServingInfo, config.Authentication, config.Authorization)

@@ -28,12 +28,14 @@ func NewOperatorCommand() *cobra.Command {
 		},
 	}
 
-	ctrlCmd := controllercmd.NewControllerCommandConfig(
+	ctrlCmdConfig := controllercmd.NewControllerCommandConfig(
 		"secrets-store-csi-driver-operator",
 		version.Get(),
 		operator.RunOperator,
 		clock.RealClock{},
-	).NewCommand()
+	).WithHTTPServingInfoMutators(operator.ClusterTLSServingInfoMutator())
+
+	ctrlCmd := ctrlCmdConfig.NewCommand()
 	ctrlCmd.Use = "start"
 	ctrlCmd.Short = "Start the Secrets Store CSI Driver Operator"
 
